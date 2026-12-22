@@ -10,6 +10,7 @@ const SaleItem = require("../models/saleItem");
 const User = require("../models/User");
 
 const managementReportService = require("./managementReportService");
+const { buildSalesDateConditions, getLocalDateString } = require("../utils/salesDateFilter");
 
 const dashboardService = async () => {
 
@@ -48,24 +49,20 @@ const dashboardService = async () => {
     const todaySales = await Sale.sum("totalAmount",{
         where:{
             approvalStatus:"approved",
-            createdAt:{
-                [Op.between]:[
-                    startOfDay,
-                    endOfDay
-                ]
-            }
+            [Op.and]: buildSalesDateConditions({
+                startDate: getLocalDateString(startOfDay),
+                endDate: getLocalDateString(endOfDay)
+            })
         }
     });
 
     const todayTransactions = await Sale.count({
         where:{
             approvalStatus:"approved",
-            createdAt:{
-                [Op.between]:[
-                    startOfDay,
-                    endOfDay
-                ]
-            }
+            [Op.and]: buildSalesDateConditions({
+                startDate: getLocalDateString(startOfDay),
+                endDate: getLocalDateString(endOfDay)
+            })
         }
     });
 
@@ -74,12 +71,10 @@ const dashboardService = async () => {
         col:"CustomerId",
         where:{
             approvalStatus:"approved",
-            createdAt:{
-                [Op.between]:[
-                    startOfDay,
-                    endOfDay
-                ]
-            }
+            [Op.and]: buildSalesDateConditions({
+                startDate: getLocalDateString(startOfDay),
+                endDate: getLocalDateString(endOfDay)
+            })
         }
     });
 
@@ -94,12 +89,12 @@ const dashboardService = async () => {
         }
     });
 
-    const todayCommission = await Commission.sum("commissionAmount",{
-        where:{
-            createdAt:{
-                [Op.between]:[
-                    startOfDay,
-                    endOfDay
+    const todayCommission = await Commission.sum("commissionAmount", {
+        where: {
+            commissionDate: {
+                [Op.between]: [
+                    getLocalDateString(startOfDay),
+                    getLocalDateString(endOfDay)
                 ]
             }
         }
@@ -114,9 +109,10 @@ const dashboardService = async () => {
     const monthSales = await Sale.sum("totalAmount",{
         where:{
             approvalStatus:"approved",
-            createdAt:{
-                [Op.gte]:startOfMonth
-            }
+            [Op.and]: buildSalesDateConditions({
+                startDate: getLocalDateString(startOfMonth),
+                endDate: getLocalDateString(today)
+            })
         }
     });
 
@@ -128,10 +124,13 @@ const dashboardService = async () => {
         }
     });
 
-    const monthCommission = await Commission.sum("commissionAmount",{
-        where:{
-            createdAt:{
-                [Op.gte]:startOfMonth
+    const monthCommission = await Commission.sum("commissionAmount", {
+        where: {
+            commissionDate: {
+                [Op.between]: [
+                    getLocalDateString(startOfMonth),
+                    getLocalDateString(today)
+                ]
             }
         }
     });
@@ -204,32 +203,33 @@ const dashboardService = async () => {
     ==========================
     */
 
-    const topProducts = await SaleItem.findAll({
-
-        attributes:[
+    // Aggregate first, then fetch product details separately. This avoids
+    // ONLY_FULL_GROUP_BY errors caused by joining non-grouped Product columns.
+    const topProductTotals = await SaleItem.findAll({
+        attributes: [
             "ProductId",
-            [fn("SUM",col("SaleItem.quantity")),"totalSold"]
+            [fn("SUM", col("SaleItem.quantity")), "totalSold"]
         ],
-
-        group:["ProductId"],
-
-        order:[
-            [literal("totalSold"),"DESC"]
-        ],
-
-        limit:5,
-
-        include:[
-            {
-                model:Product,
-                attributes:[
-                    "id",
-                    "name"
-                ]
-            }
-        ]
-
+        group: ["ProductId"],
+        order: [[literal("totalSold"), "DESC"]],
+        limit: 5,
+        raw: true
     });
+
+    const topProductIds = topProductTotals
+        .map(item => item.ProductId)
+        .filter(Boolean);
+
+    const topProductDetails = topProductIds.length
+        ? await Product.findAll({ where: { id: { [Op.in]: topProductIds } }, attributes: ["id", "name"] })
+        : [];
+
+    const productMap = new Map(topProductDetails.map(product => [String(product.id), product]));
+    const topProducts = topProductTotals.map(item => ({
+        ProductId: item.ProductId,
+        totalSold: Number(item.totalSold || 0),
+        Product: productMap.get(String(item.ProductId)) || null
+    }));
 
     /*
     ==========================
@@ -330,12 +330,10 @@ const dashboardService = async () => {
 
                 approvalStatus:"approved",
 
-                createdAt:{
-                    [Op.between]:[
-                        start,
-                        end
-                    ]
-                }
+                [Op.and]: buildSalesDateConditions({
+                    startDate: getLocalDateString(start),
+                    endDate: getLocalDateString(end)
+                })
 
             }
 

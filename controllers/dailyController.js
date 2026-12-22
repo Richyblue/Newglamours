@@ -1,4 +1,5 @@
 const { Op, fn, col } = require('sequelize')
+const { buildSalesDateConditions, getLocalDateString } = require('../utils/salesDateFilter')
 const Sale = require('../models/Sale')
 
 exports.getMyDailyReport = async (
@@ -21,12 +22,10 @@ exports.getMyDailyReport = async (
     const sales = await Sale.findAll({
       where: {
         UserId: userId,
-        createdAt: {
-          [Op.between]: [
-            startOfDay,
-            endOfDay,
-          ],
-        },
+        [Op.and]: buildSalesDateConditions({
+          startDate: getLocalDateString(startOfDay),
+          endDate: getLocalDateString(endOfDay),
+        }),
       },
     })
 

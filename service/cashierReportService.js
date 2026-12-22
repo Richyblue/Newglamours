@@ -11,9 +11,11 @@ const SalesReturn = require("../models/SalesReturn");
 
 const cashierReportService = async (where = {}) => {
 
+    const { createdAt: returnCreatedAtFilter, ...salesWhere } = where;
+
     const sales = await Sale.findAll({
 
-        where,
+        where: salesWhere,
     
         include: [
     
@@ -111,8 +113,8 @@ const returnWhere = {
     status: "approved",
 };
 
-if (where.createdAt) {
-    returnWhere.createdAt = where.createdAt;
+if (returnCreatedAtFilter) {
+    returnWhere.createdAt = returnCreatedAtFilter;
 }
 
 const returns = await SalesReturn.findAll({

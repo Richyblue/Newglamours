@@ -1,5 +1,6 @@
 
 const { Op, fn, col, literal } = require("sequelize");
+const { buildSalesDateConditions } = require("../utils/salesDateFilter");
 
 const Sale = require("../models/Sale");
 const SaleItem = require("../models/saleItem");
@@ -46,17 +47,7 @@ exports.getStaffSalesSummary = async (req, res) => {
     };
 
     if (startDate || endDate) {
-      saleWhere.createdAt = {};
-
-      if (startDate) {
-        saleWhere.createdAt[Op.gte] =
-          new Date(`${startDate}T00:00:00`);
-      }
-
-      if (endDate) {
-        saleWhere.createdAt[Op.lte] =
-          new Date(`${endDate}T23:59:59.999`);
-      }
+      saleWhere[Op.and] = buildSalesDateConditions({ startDate, endDate });
     }
 
     // Load staff and their associated user records.

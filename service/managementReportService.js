@@ -192,9 +192,11 @@ const managementReportService = async (where = {}) => {
     // 1. LOAD APPROVED SALES
     // --------------------------------------------------------
 
+    const { createdAt: expenseCreatedAtFilter, ...salesWhere } = where;
+
     const sales = await Sale.findAll({
         where: {
-            ...where,
+            ...salesWhere,
             approvalStatus: "approved",
             status: {
                 [Op.in]: ["completed", "refunded"],
@@ -316,6 +318,7 @@ const managementReportService = async (where = {}) => {
         ],
 
         order: [
+            ["transactionDate", "DESC"],
             ["createdAt", "DESC"],
         ],
     });
@@ -443,10 +446,8 @@ const managementReportService = async (where = {}) => {
     // The existing Expense model does not have a confirmed
     // expenseDate field, so createdAt remains the date basis.
 
-    const expenseWhere = where.createdAt
-        ? {
-            createdAt: where.createdAt,
-        }
+    const expenseWhere = expenseCreatedAtFilter
+        ? { createdAt: expenseCreatedAtFilter }
         : {};
 
     const expenses = await Expense.findAll({

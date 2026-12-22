@@ -1,5 +1,6 @@
 
 const { Op } = require("sequelize");
+const { buildSalesDateConditions, getLocalDateString } = require("../utils/salesDateFilter");
 
 const managementReportService = require("../service/managementReportService");
 const cashierReportService = require("../service/cashierReportService");
@@ -52,7 +53,13 @@ const applyDateFilter = (where, startDate, endDate) => {
         throw new Error("startDate must not be after endDate.");
     }
 
+    // Preserve createdAt filtering for expense records, while sales use the
+    // effective reporting date (transactionDate, falling back to createdAt).
     where.createdAt = dateFilter;
+    where[Op.and] = [
+        ...(where[Op.and] || []),
+        ...buildSalesDateConditions({ startDate, endDate }),
+    ];
 };
 
 // ============================================================
@@ -122,10 +129,10 @@ exports.mySalesReport = async (req, res) => {
             end.setDate(end.getDate() + 1);
             end.setHours(0, 0, 0, 0);
 
-            where.createdAt = {
-                [Op.gte]: start,
-                [Op.lt]: end,
-            };
+            where[Op.and] = buildSalesDateConditions({
+                startDate: getLocalDateString(start),
+                endDate: getLocalDateString(new Date(end.getTime() - 1)),
+            });
         } else if (period === "yesterday") {
             const start = new Date(now);
             start.setDate(start.getDate() - 1);
@@ -134,19 +141,19 @@ exports.mySalesReport = async (req, res) => {
             const end = new Date(start);
             end.setDate(end.getDate() + 1);
 
-            where.createdAt = {
-                [Op.gte]: start,
-                [Op.lt]: end,
-            };
+            where[Op.and] = buildSalesDateConditions({
+                startDate: getLocalDateString(start),
+                endDate: getLocalDateString(new Date(end.getTime() - 1)),
+            });
         } else if (period === "week") {
             const start = new Date(now);
             start.setDate(start.getDate() - 7);
             start.setHours(0, 0, 0, 0);
 
-            where.createdAt = {
-                [Op.gte]: start,
-                [Op.lt]: new Date(now.getTime() + 1),
-            };
+            where[Op.and] = buildSalesDateConditions({
+                startDate: getLocalDateString(start),
+                endDate: getLocalDateString(now),
+            });
         } else if (period === "month") {
             const start = new Date(
                 now.getFullYear(),
@@ -154,10 +161,10 @@ exports.mySalesReport = async (req, res) => {
                 1
             );
 
-            where.createdAt = {
-                [Op.gte]: start,
-                [Op.lt]: new Date(now.getTime() + 1),
-            };
+            where[Op.and] = buildSalesDateConditions({
+                startDate: getLocalDateString(start),
+                endDate: getLocalDateString(now),
+            });
         } else if (period === "custom") {
             if (!startDate || !endDate) {
                 return res.status(400).json({
@@ -210,7 +217,7 @@ exports.mySalesReport = async (req, res) => {
                     // Identifies whether this was manually backdated.
                     isBackdated: Boolean(sale.transactionDate),
                     saleEntryType: sale.transactionDate
-                        ? "Backdated Sale"
+                        ? "Manual / Historical Entry"
                         : "Regular POS Sale",
             })),
         });
