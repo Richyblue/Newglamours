@@ -18,6 +18,7 @@ const LoyaltyTransaction = require("../models/loyaltyTransaction");
 const ProductConsumption = require("../models/ProductConsumption");
 const ProductConsumptionItem = require("../models/ProductConsumptionItem");
 const ManualSale = require("../models/ManualSale");
+const StaffTip = require("../models/StaffTip");
 
 
 /*
@@ -129,6 +130,9 @@ req.body = {
              * ]
              */
             serviceStaffAssignments = [],
+
+            // Optional staff tips are accepted for manual-sale approval only.
+            staffTips = [],
 
             standTag,
             cardNumber,
@@ -1947,6 +1951,45 @@ req.body = {
         |--------------------------------------------------------------------------
         */
 
+        // Record manual-sale tips inside the same transaction as the sale.
+        // This guarantees that rejected/failed approvals never leave orphan tips.
+        // The manual-sale row is locked and can only be approved once, preventing duplicates.
+        if (manualSaleRecord && Array.isArray(staffTips) && staffTips.length > 0) {
+            const recordedById = req.user?.id || req.user?.userId || req.user?.user_id;
+            if (!recordedById) {
+                throw new Error("Authenticated user is required to record staff tips");
+            }
+
+            for (const tip of staffTips) {
+                const tipStaffId = Number(tip?.staffId);
+                const tipAmount = Number(tip?.amount);
+                const tipPaymentMethod = String(tip?.paymentMethod || "cash").toLowerCase();
+
+                if (!Number.isInteger(tipStaffId) || tipStaffId <= 0 || !Number.isFinite(tipAmount) || tipAmount <= 0) {
+                    throw new Error("Each staff tip must have a valid staff member and amount");
+                }
+                if (!["cash", "pos", "transfer"].includes(tipPaymentMethod)) {
+                    throw new Error("Staff tip payment method is invalid");
+                }
+
+                const tipStaff = await Staff.findByPk(tipStaffId, { transaction });
+                if (!tipStaff) {
+                    throw new Error(`Staff member ${tipStaffId} for a tip was not found`);
+                }
+
+                await StaffTip.create({
+                    staffId: tipStaffId,
+                    customerId: customerId || null,
+                    saleId: sale.id,
+                    amount: tipAmount,
+                    paymentMethod: tipPaymentMethod,
+                    note: tip.note ? String(tip.note).trim() : null,
+                    status: "recorded",
+                    recordedById,
+                }, { transaction });
+            }
+        }
+
         if (manualSaleRecord) {
             manualSaleRecord.status = "approved";
             manualSaleRecord.SaleId = sale.id;
@@ -2153,6 +2196,27 @@ exports.submitManualSale = async (req, res) => {
                 success: false,
                 message: "Manual sale data must contain at least one sale item",
             });
+        }
+
+        if (saleData.staffTips !== undefined && !Array.isArray(saleData.staffTips)) {
+            return res.status(400).json({
+                success: false,
+                message: "Staff tips must be submitted as a list",
+            });
+        }
+
+        if (Array.isArray(saleData.staffTips)) {
+            const invalidTip = saleData.staffTips.some((tip) =>
+                !Number.isInteger(Number(tip?.staffId)) || Number(tip.staffId) <= 0 ||
+                !Number.isFinite(Number(tip?.amount)) || Number(tip.amount) <= 0 ||
+                !["cash", "pos", "transfer"].includes(String(tip?.paymentMethod || "cash").toLowerCase())
+            );
+            if (invalidTip) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Each staff tip requires a valid staff member, amount and payment method",
+                });
+            }
         }
 
         // Do not permit the client to inject internal approval metadata.
