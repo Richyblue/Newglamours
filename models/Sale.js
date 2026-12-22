@@ -13,6 +13,14 @@ const Sale = sequelize.define("Sale", {
         primaryKey: true
     },
 
+    // Actual date the transaction took place. For historical/manual sales this
+    // is the submitted transaction date; regular POS sales use the sale date.
+    transactionDate: {
+        type: DataTypes.DATEONLY,
+        allowNull: false,
+        defaultValue: DataTypes.NOW,
+    },
+
     totalAmount: {
         type: DataTypes.DECIMAL(12,2),
         defaultValue: 0
