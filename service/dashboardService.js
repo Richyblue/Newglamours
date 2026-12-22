@@ -237,39 +237,70 @@ const dashboardService = async () => {
     ==========================
     */
 
-    const topStaff = await Commission.findAll({
+    
+    /*
+    ==========================
+    TOP STAFF
+    ==========================
+    */
+
+    // Step 1: Aggregate commissions without joining Staff or User
+    const topStaffCommission = await Commission.findAll({
         where: {
             status: "pending",
-          },
+        },
 
-        attributes:[
+        attributes: [
             "StaffId",
-            [fn("SUM",col("commissionAmount")),"totalCommission"]
+            [fn("SUM", col("commissionAmount")), "totalCommission"]
         ],
 
-        group:["StaffId"],
+        group: ["StaffId"],
 
-        order:[
-            [literal("totalCommission"),"DESC"]
+        order: [
+            [literal("totalCommission"), "DESC"]
         ],
 
-        limit:5,
+        limit: 5,
 
-        include:[
-            {
-                model:Staff,
-                include:[
-                    {
-                        model:User,
-                        attributes:[
-                            "fullname"
-                        ]
-                    }
-                ]
-            }
-        ]
-
+        raw: true
     });
+
+    // Step 2: Extract staff IDs
+    const topStaffIds = topStaffCommission
+        .map(item => item.StaffId)
+        .filter(Boolean);
+
+    // Step 3: Fetch staff details separately
+    const staffDetails = topStaffIds.length
+        ? await Staff.findAll({
+            where: {
+                id: {
+                    [Op.in]: topStaffIds
+                }
+            },
+            include: [
+                {
+                    model: User,
+                    attributes: ["fullname"]
+                }
+            ]
+        })
+        : [];
+
+    // Step 4: Combine aggregate results with staff details
+    const staffMap = new Map(
+        staffDetails.map(staff => [
+            String(staff.id),
+            staff
+        ])
+    );
+
+    const topStaff = topStaffCommission.map(item => ({
+        StaffId: item.StaffId,
+        totalCommission: Number(item.totalCommission || 0),
+        Staff: staffMap.get(String(item.StaffId)) || null
+    }));
 
     /*
     ==========================
