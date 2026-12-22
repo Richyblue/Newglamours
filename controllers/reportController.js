@@ -75,7 +75,17 @@ exports.getSalesReport = async (req, res) => {
         applyDateFilter(where, startDate, endDate);
 
         if (status) {
-            where.approvalStatus = status;
+            const normalizedStatus = String(status).trim().toLowerCase();
+
+            // The main report filters approval state, while the Service
+            // Provider Report filters the official sale transaction state.
+            // Treat the two status domains separately so `completed` is not
+            // incorrectly compared with Sale.approvalStatus.
+            if (["approved", "pending", "declined"].includes(normalizedStatus)) {
+                where.approvalStatus = normalizedStatus;
+            } else if (["completed", "refunded", "voided"].includes(normalizedStatus)) {
+                where.status = normalizedStatus;
+            }
         }
 
         const report = await managementReportService(where);

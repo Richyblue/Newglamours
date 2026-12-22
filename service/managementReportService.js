@@ -198,8 +198,11 @@ const managementReportService = async (where = {}) => {
         where: {
             ...salesWhere,
             approvalStatus: "approved",
+            // Approved sales must remain visible in management reporting.
+            // Exclude only explicitly voided sales; do not silently hide an
+            // approved manual sale because its status value is unexpected.
             status: {
-                [Op.in]: ["completed", "refunded"],
+                [Op.ne]: "voided",
             },
         },
 
