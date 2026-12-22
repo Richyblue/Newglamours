@@ -220,14 +220,12 @@ exports.mySalesReport = async (req, res) => {
                     sale.ServiceProvider?.User?.fullname || "-",
                     createdAt: sale.createdAt,
 
-                    // Backdated sales: actual date the transaction occurred.
-                    // Regular POS sales: null.
-                    transactionDate: sale.transactionDate || null,
-                    
-                    // Identifies whether this was manually backdated.
-                    isBackdated: Boolean(sale.transactionDate),
-                    saleEntryType: sale.transactionDate
-                        ? "Manual / Historical Entry"
+                    // Manual-sale metadata is derived from the approved manual_sales link.
+                    transactionDate: sale.manualTransactionDate || null,
+                    isManualSale: Boolean(sale.isManualSale),
+                    isBackdated: Boolean(sale.isBackdated),
+                    saleEntryType: sale.isManualSale
+                        ? (sale.isBackdated ? "Backdated Manual Sale" : "Manual Sale")
                         : "Regular POS Sale",
             })),
         });

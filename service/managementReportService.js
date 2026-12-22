@@ -12,6 +12,7 @@ const SalesReturn = require("../models/SalesReturn");
 const SalesReturnItem = require("../models/SalesReturnItem");
 const Commission = require("../models/Commission");
 const Expense = require("../models/Expense");
+const { getManualSaleMetadata, buildSaleDateMetadata } = require("../utils/manualSaleMetadata");
 
 // ============================================================
 // HELPERS
@@ -926,8 +927,11 @@ const managementReportService = async (where = {}) => {
     // 14. FORMAT SALES RESPONSE
     // --------------------------------------------------------
 
+    const manualSaleMetadata = await getManualSaleMetadata(sales);
+
     const formattedSales = sales.map((sale) => {
         const data = sale.toJSON();
+        Object.assign(data, buildSaleDateMetadata(sale, manualSaleMetadata));
 
         // Individual sale item staff names.
         data.SaleItems = (

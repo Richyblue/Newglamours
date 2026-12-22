@@ -8,6 +8,7 @@ const Customer = require("../models/Customer");
 const Staff = require("../models/Staff");
 const User = require("../models/User");
 const SalesReturn = require("../models/SalesReturn");
+const { getManualSaleMetadata, buildSaleDateMetadata } = require("../utils/manualSaleMetadata");
 
 const cashierReportService = async (where = {}) => {
 
@@ -79,6 +80,12 @@ const cashierReportService = async (where = {}) => {
         order: [["createdAt", "DESC"]],
     
     });
+    const manualSaleMetadata = await getManualSaleMetadata(sales);
+    sales.forEach((sale) => {
+        const metadata = buildSaleDateMetadata(sale, manualSaleMetadata);
+        Object.entries(metadata).forEach(([key, value]) => sale.setDataValue(key, value));
+    });
+
     /*
     RETURNS
     */
